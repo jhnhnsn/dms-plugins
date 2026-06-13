@@ -364,8 +364,10 @@ PluginComponent {
         interval: 3000
         repeat: false
         onTriggered: {
+            // SIGKILL the tracked recorder only. Avoids pkill -f, which would match
+            // and kill any unrelated process with "gpu-screen-recorder" in its argv.
             if (recorderProcess.running)
-                Quickshell.execDetached(["pkill", "-9", "-f", "gpu-screen-recorder"]);
+                recorderProcess.signal(9);
         }
     }
 
@@ -432,7 +434,10 @@ PluginComponent {
         root.recorderState = sStopping;
 
         if (recorderProcess.running) {
-            Quickshell.execDetached(["pkill", "-SIGINT", "-f", "gpu-screen-recorder"]);
+            // SIGINT lets gpu-screen-recorder finalize/flush the file cleanly.
+            // Target the tracked process directly instead of pkill -f (which is
+            // an unbounded pattern match across all of the user's processes).
+            recorderProcess.signal(2);
             killFallbackTimer.start();
         } else {
             root.recorderState = root.sIdle;

@@ -30,9 +30,24 @@ PluginComponent {
     readonly property bool closeOnAction: pluginData?.closeOnAction ?? true
     readonly property bool closeOnCopy: pluginData?.closeOnCopy ?? false
 
+    // Strict CGNAT (100.64.0.0/10) IPv4 validator. Tailscale assigns addresses
+    // from this range; validating tightly prevents non-IP strings from a tampered
+    // or self-hosted control plane reaching shell command construction (SSH/ping).
+    function isValidTailscaleIPv4(ip) {
+        if (typeof ip !== "string") return false;
+        var m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+        if (!m) return false;
+        var o = [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), parseInt(m[4], 10)];
+        for (var i = 0; i < 4; i++) {
+            if (o[i] < 0 || o[i] > 255) return false;
+        }
+        // 100.64.0.0/10  ->  first octet 100, second octet 64..127
+        return o[0] === 100 && o[1] >= 64 && o[1] <= 127;
+    }
+
     function filterIPv4(ips) {
         if (!ips || !ips.length) return [];
-        return ips.filter(function(ip) { return ip.startsWith("100."); });
+        return ips.filter(function(ip) { return root.isValidTailscaleIPv4(ip); });
     }
 
     Process {

@@ -61,12 +61,17 @@ Column {
         }
     }
 
-    function launchInTerminal(cmd) {
+    // Runs an argv array inside the configured terminal without building a shell
+    // string from user-derived data. The bash -c script is a static literal; the
+    // real command is forwarded via "$@" positional args, so values like the peer
+    // IP or SSH user can never be interpreted as shell syntax (command injection).
+    function launchInTerminal(argv) {
         if (!isTerminalConfigured) {
             ToastService.showError("Terminal not configured - set it in plugin settings");
             return false;
         }
-        daemon.launchTerminal([daemon.terminalCommand, "-e", "bash", "-c", cmd + "; echo; read -p 'Press Enter to close...' key"]);
+        var wrapper = ["bash", "-c", '"$@"; echo; read -p "Press Enter to close..." key', "bash"].concat(argv);
+        daemon.launchTerminal([daemon.terminalCommand, "-e"].concat(wrapper));
         return true;
     }
 
@@ -74,6 +79,10 @@ Column {
         var ips = daemon.filterIPv4(peer.TailscaleIPs);
         if (ips.length === 0) return;
         var ip = ips[0];
+
+        // Defense in depth: filterIPv4 already validates, but re-check before any
+        // value reaches a process argument.
+        if (!daemon.isValidTailscaleIPv4(ip)) return;
 
         switch (action) {
             case "copy-ip":
@@ -87,10 +96,10 @@ Column {
                 break;
             case "ssh":
                 var sshTarget = root.sshUser !== "" ? root.sshUser + "@" + ip : ip;
-                if (!launchInTerminal("ssh " + sshTarget)) return;
+                if (!launchInTerminal(["ssh", sshTarget])) return;
                 break;
             case "ping":
-                if (!launchInTerminal("ping -c " + daemon.pingCount.toString() + " " + ip)) return;
+                if (!launchInTerminal(["ping", "-c", daemon.pingCount.toString(), ip])) return;
                 break;
             case "admin-console":
                 var dnsName = (peer.DNSName || "").replace(/\.$/, "");
